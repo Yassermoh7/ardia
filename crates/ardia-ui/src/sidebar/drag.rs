@@ -1498,19 +1498,14 @@ pub fn retarget(window: &str, win: &mut Window, cx: &mut App) -> bool {
             && !into
             && crate::sidebar::pinned_shown()
             && s.kind != DragKind::Group
-            && !drags_split(s)
             && s.over_grid(pointer, s.aim.over_tiles);
-        let split_over_tiles = !away
-            && crate::sidebar::pinned_shown()
-            && drags_split(s)
-            && s.over_grid(pointer, false);
         let collapse =
             (s.kind == DragKind::Row && s.aim.source.is_some()) || s.kind == DragKind::Group;
         let mut armed: Option<(TabId, SplitHalf)> = None;
         if into {
             s.aim.rest = None;
             s.aim.spot = None;
-        } else if away || split_over_tiles {
+        } else if away {
             s.aim.rest = None;
             s.aim.spot = None;
             s.aim.gap = None;
@@ -3024,7 +3019,16 @@ impl DropContext {
         }
         let after = matches!(spot, DropSpot::AfterRow(_));
         match spot {
-            DropSpot::Tile(_) | DropSpot::Folder(..) if split_row_id(tab).is_some() => Vec::new(),
+            DropSpot::Tile(index) | DropSpot::Folder(_, index) if split_row_id(tab).is_some() => {
+                let cells: Vec<&TabId> =
+                    self.tiles.iter().filter(|t| !moving.contains(t)).collect();
+                vec![Msg::Store(Action::DropTabsInProfile {
+                    tabs: moving,
+                    profile: self.profile.clone(),
+                    before: cells.get(index).map(|t| (*t).clone()),
+                    lane: ardia_state::actions::ProfileLane::Tile,
+                })]
+            }
             DropSpot::Folder(head, _) => vec![Msg::Store(Action::AddToTileFolder {
                 tabs: moving,
                 onto: head,
@@ -3811,7 +3815,7 @@ impl GridTarget {
         let total = self.cells + 1;
         let fit = fitted_grid(total, self.inner, self.balanced, self.scale);
         let Some((bounds, was_over, over)) = with_drag(&self.window, |s| {
-            let aimable = s.grip.lift.is_lifted() && s.kind != DragKind::Group && !drags_split(s);
+            let aimable = s.grip.lift.is_lifted() && s.kind != DragKind::Group;
             s.tiles_now().filter(|_| aimable).map(|bounds| {
                 (
                     bounds,
