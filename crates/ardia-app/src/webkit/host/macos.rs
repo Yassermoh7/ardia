@@ -95,13 +95,15 @@ impl ardia_webkit::host::NativeHost for Adapter {
 
     fn open_external(&self, url: &str, from: Option<TabId>) {
         let opening = ardia_engine::macos::platform::open_external_url(url);
-        let Some(coordinator) = super::notifications::coordinator() else {
+        let Some(coordinator) = notifications::coordinator() else {
             return;
         };
-        let url = url.to_owned();
+        let app_link_window = crate::little_handoff::is_app_link(url)
+            .then(|| crate::little_handoff::mac::window_of(from))
+            .flatten();
         coordinator.spawn_under(crate::counted::token(), async move {
             match opening.await {
-                Ok(true) => Adapter.external_opened(&url, from),
+                Ok(true) => crate::little_handoff::mac::app_link_launched(app_link_window),
                 Ok(false) => {}
                 Err(problem) => log::warn!("an external link didn't open: {problem}"),
             }

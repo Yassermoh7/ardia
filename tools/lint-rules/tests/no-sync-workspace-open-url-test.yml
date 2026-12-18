@@ -1,0 +1,9 @@
+id: no-sync-workspace-open-url
+valid:
+  - "fn f(url: &str) { let _ = ardia_engine::macos::platform::open_external_url(url); }"
+  - "fn f(w: *mut AnyObject, u: &AnyObject, c: &AnyObject, d: &Block) { let _: () = unsafe { msg_send![w, openURL: u, configuration: c, completionHandler: d] }; }"
+  - "fn f() -> Sel { sel!(openURL:) }"
+invalid:
+  - "fn f(w: *mut AnyObject, u: &AnyObject) { let _: bool = unsafe { msg_send![w, openURL: &*u] }; }"
+  - "fn f(w: &AnyObject, u: &AnyObject) -> bool { unsafe { msg_send![&*w, openURL: &*u] } }"
+  - "fn f(u: &NSURL) { NSWorkspace::sharedWorkspace().openURL(u); }"
