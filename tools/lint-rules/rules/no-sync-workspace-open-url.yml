@@ -13,8 +13,8 @@ rule:
         - kind: macro_invocation
         - has:
             field: macro
-            regex: ^msg_send$
-        - regex: 'openURL:\s'
+            regex: (^|::)msg_send$
+        - regex: 'openURL:'
         - not:
-            regex: 'openURL:\s*[^\]]*configuration:'
+            regex: 'configuration:'
     - pattern: $WORKSPACE.openURL($URL)
