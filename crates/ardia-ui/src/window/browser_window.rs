@@ -6403,12 +6403,9 @@ impl BrowserWindowView {
                 Self::close_prompt_takes_escape_first::<crate::primitives::text_input::Cancel>,
             ))
             .on_action(cx.listener(Self::on_dismiss))
-            .on_drop(crate::window::file_drop::window_drop(
-                crate::window::file_drop::FileDrop::new_tabs(
-                    &self.window_id,
-                    None,
-                    !browser.profile_id.is_incognito(),
-                ),
+            .on_drop(crate::window::file_drop::root_drop(
+                &self.window_id,
+                browser.profile_id.is_incognito(),
                 &self.emit,
             ))
             .children(crate::sidebar::header::frame_drag_strips(

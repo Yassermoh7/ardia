@@ -94,6 +94,14 @@ pub fn window_drop(
     move |paths, window, cx| open_dropped_files(paths.paths(), to.clone(), &emit, window, cx)
 }
 
+pub fn root_drop(
+    window: &WindowId,
+    private: bool,
+    emit: &Emit,
+) -> impl Fn(&gpui::ExternalPaths, &mut Window, &mut App) + use<> {
+    window_drop(FileDrop::new_tabs(window, None, !private), emit)
+}
+
 pub fn open_dropped_files(
     paths: &[PathBuf],
     to: FileDrop,
