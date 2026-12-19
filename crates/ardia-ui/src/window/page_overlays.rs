@@ -523,14 +523,13 @@ pub fn dropped_file_entries(paths: &[std::path::PathBuf]) -> Vec<DroppedEntry> {
         .iter()
         .take(MAX_DROPPED_TABS)
         .filter_map(|path| {
+            let url = file_url(path)?;
             if is_link_file(path) {
                 return read_link_file(path).map(DroppedEntry::Url);
             }
             std::fs::metadata(path)
                 .is_ok_and(|meta| meta.is_file())
-                .then(|| file_url(path))
-                .flatten()
-                .map(DroppedEntry::File)
+                .then_some(DroppedEntry::File(url))
         })
         .collect()
 }
@@ -2523,6 +2522,39 @@ mod tests {
                 DroppedEntry::Url("https://latin.test/".into()),
             ]
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_shortcut_at_a_path_the_url_guard_refuses_is_never_read() {
+        let dir = scratch_dir("refused-shortcut");
+        let shortcut = dir.join("Shortcut.url");
+        std::fs::write(
+            &shortcut,
+            b"[InternetShortcut]\r\nURL=https://shortcut.test/\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            dropped_file_entries(std::slice::from_ref(&shortcut)),
+            vec![DroppedEntry::Url("https://shortcut.test/".into())],
+            "a local shortcut still opens its address"
+        );
+        let doubled_slash = format!("/{}", shortcut.display());
+        let refused = [
+            r"\\server\share\Shortcut.url",
+            r"\\?\UNC\server\share\Shortcut.url",
+            "Shortcut.url",
+        ]
+        .into_iter()
+        .chain(cfg!(unix).then_some(doubled_slash.as_str()))
+        .map(std::path::PathBuf::from);
+        for path in refused {
+            assert_eq!(
+                dropped_file_entries(std::slice::from_ref(&path)),
+                Vec::new(),
+                "{path:?} is read only after it passes the local path check"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

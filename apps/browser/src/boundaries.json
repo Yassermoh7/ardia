@@ -1955,7 +1955,7 @@
     {
       "id": "rust-external-drop:ardia-ui/src/window/page_overlays.rs",
       "source": "other-app",
-      "guard": "Drops on the new tab page or an empty split pane: dropped_file_entries keeps only regular files (never folders or app bundles) at absolute paths as hostless file:// URLs built by local_file::local_file_url_of_path (POSIX or Windows drive paths, every byte outside the URL path set percent-encoded, UNC hosts refused) and reads .webloc and .url link files, dropped_entries keeps http(s) links through web_url, at most MAX_DROPPED_TABS, and dropped_inputs passes only local file URLs and trimmed text to the address bar's resolver",
+      "guard": "Drops on the new tab page or an empty split pane: dropped_file_entries keeps only regular files (never folders or app bundles) at absolute paths as hostless file:// URLs built by local_file::local_file_url_of_path (POSIX or Windows drive paths, every byte outside the URL path set percent-encoded, UNC hosts refused) and reads .webloc and .url link files only at paths that pass that same check, dropped_entries keeps http(s) links through web_url, at most MAX_DROPPED_TABS, and dropped_inputs passes only local file URLs and trimmed text to the address bar's resolver",
       "checks": [
         "crates/ardia-ui/src/window/page_overlays.rs#pub fn dropped_file_entries",
         "crates/ardia-omnibox/src/local_file.rs#pub fn local_file_url_of_path",

@@ -856,6 +856,13 @@ pub fn hero_bar(c: &Chrome, bar: Rect, covered: bool) -> AnyElement {
         .into_any_element()
 }
 
+fn dropped_files_open_in(panel: &CommandPanel) -> Option<&ardia_state::TabId> {
+    match &panel.new_tab {
+        Some(ardia_state::windows::NewTabTarget::Into(tab)) => Some(tab),
+        _ => panel.hero_tab.as_ref().filter(|_| panel.is_hero()),
+    }
+}
+
 pub fn command_panel(c: &Chrome, panel: &CommandPanel) -> AnyElement {
     let variant = panel.variant;
     let frame = panel_frame(c, variant, panel.list_shown());
@@ -903,7 +910,7 @@ pub fn command_panel(c: &Chrome, panel: &CommandPanel) -> AnyElement {
         })
         .when_some(clip, |this, clip| this.h(px(clip.h)).overflow_hidden())
         .when_some(
-            panel.hero_tab.as_ref().filter(|_| live && panel.is_hero()),
+            dropped_files_open_in(panel).filter(|_| live),
             |this, tab| crate::window::page_overlays::takes_new_tab_drops(this, c, tab),
         )
         .when(live, |this| {
