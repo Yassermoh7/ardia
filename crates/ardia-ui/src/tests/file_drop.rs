@@ -5,7 +5,7 @@ use ardia_state::windows::WindowKind;
 use ardia_state::{Action, TabId};
 use gpui::{Pixels, Point, TestAppContext, point, px};
 
-use super::support::{Browser, peeking};
+use super::support::{Browser, InWindow, peeking};
 use crate::mock::HostCall;
 use crate::msg::Msg;
 
