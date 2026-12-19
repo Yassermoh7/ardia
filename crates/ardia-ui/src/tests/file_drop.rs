@@ -271,7 +271,7 @@ fn missing_relative_and_folder_paths_open_nothing(cx: &mut TestAppContext) {
         vec![PathBuf::from("relative.pdf")],
         vec![bundle.clone()],
         vec![dir.clone()],
-        vec![dir.join("gone.pdf"), PathBuf::new(), bundle.clone()],
+        vec![dir.join("gone.pdf"), PathBuf::new(), bundle],
     ] {
         drop_files_at(&browser, cx, at, &paths);
         assert_eq!(browser.tab_count(), before, "{paths:?} opened a tab");
