@@ -100,7 +100,18 @@ pub fn is_local_file_url(url: &str) -> bool {
         && url[8..].chars().next().is_some_and(|c| c != '/')
 }
 
+fn names_a_host(raw: &str) -> bool {
+    raw.strip_prefix(r"\\")
+        .is_some_and(|rest| match rest.strip_prefix(r"?\") {
+            Some(extended) => windows_drive_file_url(extended).is_none(),
+            None => true,
+        })
+}
+
 pub fn local_file_url_of_path(raw: &str) -> Option<String> {
+    if names_a_host(raw) {
+        return None;
+    }
     file_url_of_path(raw).filter(|url| is_local_file_url(url))
 }
 
@@ -199,6 +210,15 @@ mod tests {
             Some("file:///a.pdf")
         );
         assert_eq!(local_file_url_of_path(r"\\fileserver\share\a.pdf"), None);
+        assert_eq!(local_file_url_of_path(r"\\localhost\share\doc.pdf"), None);
+        assert_eq!(
+            local_file_url_of_path(r"\\?\UNC\localhost\share\doc.pdf"),
+            None
+        );
+        assert_eq!(
+            local_file_url_of_path(r"\\?\C:\doc.pdf").as_deref(),
+            Some("file:///C:/doc.pdf")
+        );
         assert!(is_local_file_url("FILE:///a"));
         assert!(!is_local_file_url("file:////a"));
         assert!(!is_local_file_url("file://host/a"));
