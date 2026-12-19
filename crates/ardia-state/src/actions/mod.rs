@@ -803,6 +803,7 @@ impl<'a> Tx<'a> {
             Action::ResizeSplit { split, sizes } => self.resize_split(split, sizes),
             Action::RestackSplit { split, stack_sizes } => self.restack_split(split, stack_sizes),
             Action::FlipSplit { split } => self.flip_split(split),
+            Action::SetSplitCompact { split, compact } => self.set_split_compact(split, compact),
             Action::ReverseSplit { split } => self.reverse_split(split),
             Action::FocusPane { window, delta } => self.focus_pane(&window, delta),
             Action::MovePane { tab, direction } => self.move_pane(&tab, direction),

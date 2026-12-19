@@ -10,8 +10,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ardia_state::model::{TabPin, TileFolder};
+use ardia_state::splits::SplitView;
 use ardia_state::tabs::Tab;
-use ardia_state::{TabId, WindowId};
+use ardia_state::{BrowserState, TabId, WindowId};
 use ardia_theme::layout::sidebar;
 use gpui::{
     AnyElement, App, FontWeight, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels,
@@ -61,6 +62,12 @@ pub enum TileCell {
         folder: TileFolder,
         members: FolderMembers,
     },
+    /// A compacted split whose panes are all Top Apps, shown as one tile.
+    /// `members` follow the split's pane order.
+    Split {
+        split: Arc<SplitView>,
+        members: FolderMembers,
+    },
 }
 
 pub type FolderMembers = std::rc::Rc<Vec<Arc<Tab>>>;
@@ -87,6 +94,15 @@ impl TileCell {
         match self {
             TileCell::Tab(tab) => tab.id.to_string(),
             TileCell::Folder { folder, .. } => format!("folder:{}", folder.id),
+            TileCell::Split { split, .. } => format!("split:{}", split.id.as_str()),
+        }
+    }
+
+    /// The tabs the cell holds, in the order it shows them.
+    pub fn tabs(&self) -> &[Arc<Tab>] {
+        match self {
+            TileCell::Tab(tab) => std::slice::from_ref(tab),
+            TileCell::Folder { members, .. } | TileCell::Split { members, .. } => members,
         }
     }
 }
@@ -112,12 +128,51 @@ pub fn plural_tabs(count: usize) -> String {
     }
 }
 
-pub fn tile_cells(tiles: &[Arc<Tab>]) -> Vec<TileCell> {
+/// The split `tab` belongs to when that split is compacted and every one of
+/// its panes is a Top App outside any folder, so it can show as one tile.
+pub fn compact_split(
+    state: &BrowserState,
+    tiles: &[Arc<Tab>],
+    tab: &Tab,
+) -> Option<Arc<SplitView>> {
+    let split = state
+        .split_of(tab.id.as_str())
+        .filter(|split| split.compact)?;
+    split
+        .tab_ids()
+        .iter()
+        .all(|id| {
+            tiles
+                .iter()
+                .any(|tile| &tile.id == id && tile.pin.as_ref().and_then(TabPin::folder).is_none())
+        })
+        .then(|| Arc::clone(split))
+}
+
+pub fn tile_cells(state: &BrowserState, tiles: &[Arc<Tab>]) -> Vec<TileCell> {
     let mut out: Vec<TileCell> = Vec::new();
     let mut at: HashMap<String, usize> = HashMap::new();
     for tab in tiles {
         match tab.pin.as_ref().and_then(TabPin::folder) {
-            None => out.push(TileCell::Tab(Arc::clone(tab))),
+            None => match compact_split(state, tiles, tab) {
+                None => out.push(TileCell::Tab(Arc::clone(tab))),
+                Some(split) => {
+                    let key = format!("split:{}", split.id.as_str());
+                    if at.contains_key(&key) {
+                        continue;
+                    }
+                    at.insert(key, out.len());
+                    let members = split
+                        .tab_ids()
+                        .iter()
+                        .filter_map(|id| tiles.iter().find(|tile| &tile.id == id).cloned())
+                        .collect();
+                    out.push(TileCell::Split {
+                        split,
+                        members: std::rc::Rc::new(members),
+                    });
+                }
+            },
             Some(folder) => match at.get(&folder.id) {
                 Some(index) => {
                     if let TileCell::Folder { members, .. } = &mut out[*index] {
@@ -137,12 +192,15 @@ pub fn tile_cells(tiles: &[Arc<Tab>]) -> Vec<TileCell> {
     out
 }
 
-pub fn cell_count(tiles: &[Arc<Tab>]) -> usize {
+pub fn cell_count(state: &BrowserState, tiles: &[Arc<Tab>]) -> usize {
     let mut folders: HashSet<&str> = HashSet::new();
+    let mut splits: HashSet<ardia_state::SplitId> = HashSet::new();
     tiles
         .iter()
         .filter(|tab| match tab.pin.as_ref().and_then(TabPin::folder) {
-            None => true,
+            None => {
+                compact_split(state, tiles, tab).is_none_or(|split| splits.insert(split.id.clone()))
+            }
             Some(folder) => folders.insert(folder.id.as_str()),
         })
         .count()
@@ -507,7 +565,7 @@ pub fn folder_panel(c: &Chrome, tiles: &[Arc<Tab>], grid_top: f32) -> FolderPane
         .map_or((0.0, 0.0), |rect| {
             (rect.y, (c.layout.height - rect.bottom()).max(0.0))
         });
-    let cells = tile_cells(tiles);
+    let cells = tile_cells(c.state, tiles);
     let count = cells.len();
     let mut away = Vec::new();
     let panels = cells
@@ -533,7 +591,7 @@ pub fn folder_panel(c: &Chrome, tiles: &[Arc<Tab>], grid_top: f32) -> FolderPane
                     panel_body(c, folder, members, inner),
                 ))
             }
-            TileCell::Tab(_) => None,
+            TileCell::Tab(_) | TileCell::Split { .. } => None,
         })
         .collect();
     FolderPanelSlot {
@@ -632,18 +690,24 @@ mod tests {
             tile("d", Some("f")),
             tile("e", Some("g")),
         ];
-        assert_eq!(cell_count(&tiles), tile_cells(&tiles).len());
-        assert_eq!(cell_count(&tiles), 3);
+        assert_eq!(
+            cell_count(&BrowserState::default(), &tiles),
+            tile_cells(&BrowserState::default(), &tiles).len()
+        );
+        assert_eq!(cell_count(&BrowserState::default(), &tiles), 3);
     }
 
     #[test]
     fn folder_members_share_one_cell_where_the_first_sits() {
-        let cells = tile_cells(&[
-            tile("a", None),
-            tile("b", Some("f")),
-            tile("c", None),
-            tile("d", Some("f")),
-        ]);
+        let cells = tile_cells(
+            &BrowserState::default(),
+            &[
+                tile("a", None),
+                tile("b", Some("f")),
+                tile("c", None),
+                tile("d", Some("f")),
+            ],
+        );
         assert_eq!(cells.len(), 3);
         assert_eq!(cells[1].key(), "folder:f");
         match &cells[1] {
@@ -651,7 +715,7 @@ mod tests {
                 assert_eq!(members.len(), 2);
                 assert_eq!(folder_label(folder), "Folder");
             }
-            TileCell::Tab(_) => panic!("expected a folder"),
+            TileCell::Tab(_) | TileCell::Split { .. } => panic!("expected a folder"),
         }
     }
 

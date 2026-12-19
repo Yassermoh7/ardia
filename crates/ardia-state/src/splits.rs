@@ -181,6 +181,9 @@ pub struct SplitView {
         deserialize_with = "deserialize_origins"
     )]
     pub origins: PaneOrigins,
+    /// Whether a split whose panes are all Top Apps shows as one tile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compact: bool,
     #[serde(flatten)]
     pub extra: Fields,
 }
@@ -252,6 +255,7 @@ impl SplitView {
             orientation,
             slots,
             origins: PaneOrigins::new(),
+            compact: false,
             extra: Fields::new(),
         }
     }

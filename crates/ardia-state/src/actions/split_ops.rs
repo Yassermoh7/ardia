@@ -656,6 +656,23 @@ impl Tx<'_> {
         self.replace_split(&split, Some(view.flipped()));
         Ok(())
     }
+
+    pub(super) fn set_split_compact(
+        &mut self,
+        split: SplitId,
+        compact: bool,
+    ) -> Result<(), ActionError> {
+        let view = self.require_split(&split)?;
+        if view.compact == compact {
+            return Ok(());
+        }
+        let view = SplitView {
+            compact,
+            ..(*view).clone()
+        };
+        self.replace_split(&split, Some(view));
+        Ok(())
+    }
 }
 
 fn leaves_top_apps(moving: &Tab, target: &Tab) -> bool {

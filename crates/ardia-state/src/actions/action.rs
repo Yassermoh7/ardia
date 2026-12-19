@@ -402,6 +402,12 @@ pub enum Action {
     FlipSplit {
         split: SplitId,
     },
+    /// Shows a split whose panes are all Top Apps as one tile, or as one
+    /// tile per pane again.
+    SetSplitCompact {
+        split: SplitId,
+        compact: bool,
+    },
     ReverseSplit {
         split: SplitId,
     },
