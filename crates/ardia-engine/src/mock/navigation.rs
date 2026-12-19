@@ -1,9 +1,66 @@
-use super::{MockBrowserEngine, origin_of, title_for};
+use std::collections::BTreeSet;
+
+use super::{MockBrowserEngine, MockState, origin_of, title_for};
+use crate::commands::ProfileCommand;
 use crate::error::EngineResult;
 use crate::events::EngineEvent;
-use crate::types::{EngineTabId, NavigationEntry};
+use crate::types::{EngineProfileId, EngineTabId, NavigationEntry};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MockRequest {
+    pub profile: EngineProfileId,
+    pub url: String,
+    pub held: bool,
+}
+
+#[derive(Default)]
+pub(super) struct MockNavigations {
+    holds: BTreeSet<EngineProfileId>,
+    requests: Vec<MockRequest>,
+}
+
+impl MockState {
+    pub(super) fn note_request(&mut self, profile: EngineProfileId, url: &str) {
+        if url.is_empty() {
+            return;
+        }
+        let held = self.navigations.holds.contains(&profile);
+        self.navigations.requests.push(MockRequest {
+            profile,
+            url: url.to_owned(),
+            held,
+        });
+    }
+
+    pub(super) fn note_tab_request(&mut self, tab: EngineTabId, url: &str) {
+        if let Some(profile) = self.tabs.get(&tab).and_then(|entry| entry.info.profile) {
+            self.note_request(profile, url);
+        }
+    }
+
+    pub(super) fn note_hold(&mut self, profile: EngineProfileId, command: &ProfileCommand) {
+        match command {
+            ProfileCommand::HoldNavigationsUntilRulesetsOf { .. } => {
+                self.navigations.holds.insert(profile);
+            }
+            ProfileCommand::ReleaseNavigationHold { .. }
+            | ProfileCommand::ReleaseNavigationHoldReady => {
+                self.navigations.holds.remove(&profile);
+            }
+            _ => {}
+        }
+    }
+}
 
 impl MockBrowserEngine {
+    pub fn requests(&self) -> Vec<MockRequest> {
+        self.state.lock().navigations.requests.clone()
+    }
+
+    pub fn holds_navigations(&self, profile: EngineProfileId) -> bool {
+        self.state.lock().navigations.holds.contains(&profile)
+    }
+
     pub fn set_pending_page(&self, tab: EngineTabId, url: &str, loading: bool) -> EngineResult<()> {
         let mut state = self.state.lock();
         let entry = state.tab(tab)?;
