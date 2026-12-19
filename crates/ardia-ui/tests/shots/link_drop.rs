@@ -202,7 +202,7 @@ fn drag_files(
     from: Point<Pixels>,
     target: Point<Pixels>,
 ) {
-    for _ in 0..8 {
+    for _ in 0..6 {
         save(shot, None);
     }
     file_drop(
@@ -212,7 +212,7 @@ fn drag_files(
             paths: gpui::ExternalPaths(paths.iter().cloned().collect()),
         },
     );
-    let steps = 22;
+    let steps = 18;
     for step in 0..=steps {
         let t = step as f32 / steps as f32;
         let eased = 1.0 - (1.0 - t).powi(3);
@@ -223,12 +223,12 @@ fn drag_files(
         file_drop(shot, gpui::FileDropEvent::Pending { position: at });
         save(shot, Some(at));
     }
-    for _ in 0..8 {
+    for _ in 0..6 {
         file_drop(shot, gpui::FileDropEvent::Pending { position: target });
         save(shot, Some(target));
     }
     file_drop(shot, gpui::FileDropEvent::Submit { position: target });
-    for _ in 0..30 {
+    for _ in 0..24 {
         shot.cx.run_until_parked();
         shot.settle();
         save(shot, None);
