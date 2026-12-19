@@ -523,13 +523,14 @@ pub fn dropped_file_entries(paths: &[std::path::PathBuf]) -> Vec<DroppedEntry> {
         .iter()
         .take(MAX_DROPPED_TABS)
         .filter_map(|path| {
-            let url = file_url(path)?;
             if is_link_file(path) {
                 return read_link_file(path).map(DroppedEntry::Url);
             }
             std::fs::metadata(path)
                 .is_ok_and(|meta| meta.is_file())
-                .then_some(DroppedEntry::File(url))
+                .then(|| file_url(path))
+                .flatten()
+                .map(DroppedEntry::File)
         })
         .collect()
 }
