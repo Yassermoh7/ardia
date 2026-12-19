@@ -205,23 +205,15 @@ fn a_file_dropped_where_no_chrome_target_claims_it_opens_through_the_window(
 
 #[gpui::test]
 fn files_dropped_on_an_empty_split_pane_open_in_that_pane(cx: &mut TestAppContext) {
+    let _clock = SteppedClock::start();
     let dir = scratch_dir("split");
     let paths = documents(&dir);
     let (browser, first) = two_tabs_first_shown(cx);
-    browser.act(
-        cx,
-        Action::OpenSplitPane {
-            window: browser.window.clone(),
-            side: SplitSide::Right,
-            url: None,
-        },
-    );
-    browser.redraw(cx);
-    let empty = browser.active();
+    let empty = open_empty_split(&browser, cx, &first);
     assert_ne!(empty, first);
-    let pane = browser.drawn(cx, "split-empty");
+    let panel = browser.drawn(cx, "split-empty-panel");
     browser.host.take_calls();
-    drop_files_at(&browser, cx, pane.center(), &paths);
+    drop_files_at(&browser, cx, panel.center(), &paths);
     let urls: Vec<String> = paths.iter().map(|path| encoded(path)).collect();
     assert_eq!(
         navigations(&browser).first(),
