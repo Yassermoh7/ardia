@@ -586,6 +586,12 @@ pub fn is_crx_input(input: &str) -> bool {
 }
 
 pub fn new_tab_drop_area(body: AnyElement, c: &Chrome, tab: &TabId) -> AnyElement {
+    takes_new_tab_drops(div().size_full(), c, tab)
+        .child(body)
+        .into_any_element()
+}
+
+pub fn takes_new_tab_drops<E: InteractiveElement>(element: E, c: &Chrome, tab: &TabId) -> E {
     let to = crate::window::file_drop::FileDrop::new_tab_page(
         tab,
         crate::sidebar::drag::installs_dropped_extensions(c),
@@ -593,8 +599,7 @@ pub fn new_tab_drop_area(body: AnyElement, c: &Chrome, tab: &TabId) -> AnyElemen
     let items_to = to.clone();
     let items_emit = c.emit.clone();
     let items_tab = tab.clone();
-    div()
-        .size_full()
+    element
         .on_drop(crate::window::file_drop::window_drop(to, c.emit))
         .on_drop(move |items: &gpui::ExternalItems, window, cx| {
             if !items.paths().is_empty() {
@@ -616,8 +621,6 @@ pub fn new_tab_drop_area(body: AnyElement, c: &Chrome, tab: &TabId) -> AnyElemen
                 cx,
             )
         })
-        .child(body)
-        .into_any_element()
 }
 
 pub fn neighbour_tab(order: &[TabId], active: Option<&TabId>, delta: i32) -> Option<TabId> {

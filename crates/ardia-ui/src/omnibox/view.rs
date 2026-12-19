@@ -902,6 +902,10 @@ pub fn command_panel(c: &Chrome, panel: &CommandPanel) -> AnyElement {
                 .when(pose.scale < 1.0, |this| this.scale(pose.scale))
         })
         .when_some(clip, |this, clip| this.h(px(clip.h)).overflow_hidden())
+        .when_some(
+            panel.hero_tab.as_ref().filter(|_| live && panel.is_hero()),
+            |this, tab| crate::window::page_overlays::takes_new_tab_drops(this, c, tab),
+        )
         .when(live, |this| {
             this.occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

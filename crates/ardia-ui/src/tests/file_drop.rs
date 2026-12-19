@@ -5,7 +5,7 @@ use ardia_state::windows::WindowKind;
 use ardia_state::{Action, TabId};
 use gpui::{Pixels, Point, TestAppContext, point, px};
 
-use super::support::{Browser, InWindow, peeking};
+use super::support::{Browser, InWindow, SteppedClock, peeking};
 use crate::mock::HostCall;
 use crate::msg::Msg;
 
@@ -362,6 +362,86 @@ fn a_file_dropped_anywhere_on_the_window_opens_it_once(cx: &mut TestAppContext) 
             missed,
             Vec::new(),
             "{layout}: points where a dropped file did not open exactly once"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn open_empty_split(browser: &Browser, cx: &mut TestAppContext, first: &TabId) -> TabId {
+    browser.activate_tab(cx, first);
+    browser.act(
+        cx,
+        Action::OpenSplitPane {
+            window: browser.window.clone(),
+            side: SplitSide::Right,
+            url: None,
+        },
+    );
+    browser.settle_split_motion(cx);
+    browser.redraw(cx);
+    browser.active()
+}
+
+fn open_new_tab_page(browser: &Browser, cx: &mut TestAppContext) -> TabId {
+    let tab = browser.new_tab(cx, ardia_state::omnibox::new_tab::NEW_TAB_ADDRESS);
+    browser.activate_tab(cx, &tab);
+    browser.redraw(cx);
+    tab
+}
+
+fn sweep_inside(bounds: gpui::Bounds<Pixels>, step: f32) -> Vec<Point<Pixels>> {
+    grid(bounds.size, step)
+        .into_iter()
+        .map(|at| bounds.origin + at)
+        .collect()
+}
+
+#[gpui::test]
+fn a_file_dropped_anywhere_on_an_empty_pane_opens_in_that_pane(cx: &mut TestAppContext) {
+    let _clock = SteppedClock::start();
+    let dir = scratch_dir("pane-sweep");
+    let pdf = touch(&dir, "pane.pdf");
+    let url = encoded(&pdf);
+    for surface in ["split-empty", "new-tab-page"] {
+        let (browser, first) = two_tabs_first_shown(cx);
+        let probe = match surface {
+            "split-empty" => open_empty_split(&browser, cx, &first),
+            _ => open_new_tab_page(&browser, cx),
+        };
+        let bounds = browser.drawn(
+            cx,
+            if surface == "split-empty" {
+                "split-empty"
+            } else {
+                "new-tab-page"
+            },
+        );
+        browser.close_tabs(cx, vec![probe]);
+        let short_side = f32::from(bounds.size.width).min(f32::from(bounds.size.height));
+        let points = sweep_inside(bounds, (short_side / 6.0).max(4.0));
+        assert!(points.len() >= 30, "{surface}: the sweep covers the pane");
+        let mut missed = Vec::new();
+        for at in points {
+            let pane = match surface {
+                "split-empty" => open_empty_split(&browser, cx, &first),
+                _ => open_new_tab_page(&browser, cx),
+            };
+            browser.host.take_calls();
+            drop_files_at(&browser, cx, at, std::slice::from_ref(&pdf));
+            if navigations(&browser) != vec![(pane.clone(), url.clone())] {
+                missed.push((f32::from(at.x), f32::from(at.y)));
+            }
+            let mut opened: Vec<TabId> =
+                file_tabs(&browser).into_iter().map(|(id, _)| id).collect();
+            opened.push(pane);
+            browser.close_tabs(cx, opened);
+            browser.activate_tab(cx, &first);
+            browser.redraw(cx);
+        }
+        assert_eq!(
+            missed,
+            Vec::new(),
+            "{surface}: points where a dropped file did not open in the pane"
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
