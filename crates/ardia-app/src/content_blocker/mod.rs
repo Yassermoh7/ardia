@@ -303,6 +303,20 @@ async fn page_loaded(
     }
 }
 
+async fn lists_settled(me: &Weak<AppCoordinator>, profile: EngineProfileId) -> Result<(), String> {
+    let settled = {
+        let coordinator = upgrade(me)?;
+        if !coordinator.bridge.lock().blocker.holds.is_held(profile) {
+            return Ok(());
+        }
+        coordinator.blocker_call(profile, scripts::LISTS_SETTLED.into(), false)
+    };
+    settled
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("uBlock Origin's lists didn't finish reloading: {error}"))
+}
+
 fn blocker_profile_alive(engine: &dyn ardia_engine::BrowserEngine, id: EngineProfileId) -> bool {
     engine.profile_info(id).is_ok_and(|info| !info.destroyed)
 }
@@ -862,7 +876,10 @@ impl AppCoordinator {
         match next {
             hold::Next::WarmItself => self.warm_blocker(id),
             hold::Next::WarmDefault => match self.blocker_default_profile() {
-                Some(default) => self.warm_blocker(default),
+                Some(default) => {
+                    self.hold_blocker_navigations(default);
+                    self.warm_blocker(default);
+                }
                 None => self.blocker_default_settled(),
             },
             hold::Next::Settle => self.blocker_default_settled(),
@@ -922,19 +939,16 @@ impl AppCoordinator {
             let _inheriting = inheriting;
             let started = clock.now();
             for retry in 0.. {
-                let error = follow.await.err();
+                let error = match follow.await {
+                    Ok(()) => lists_settled(&me, profile).await.err(),
+                    Err(error) => Some(format!(
+                        "the default profile's settings didn't apply: {error}"
+                    )),
+                };
                 let Some(coordinator) = me.upgrade() else {
                     return;
                 };
-                coordinator.release_blocker_navigations(
-                    profile,
-                    match &error {
-                        None => Ok(()),
-                        Some(error) => Err(format!(
-                            "the default profile's settings didn't apply: {error}"
-                        )),
-                    },
-                );
+                coordinator.release_blocker_navigations(profile, error.clone().map_or(Ok(()), Err));
                 let Some(error) = error else {
                     return;
                 };

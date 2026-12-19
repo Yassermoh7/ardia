@@ -745,12 +745,14 @@ fn a_slow_webkit_user_filters_read_does_not_delay_settings_state() {
 }
 
 const RESTORED: &str = "https://news.example/article";
+const OPENED_LATER: &str = "https://news.example/home";
 
 struct RestoredLaunch {
     engine: Arc<MockBrowserEngine>,
     app: Arc<AppCoordinator>,
     _extension: tempfile::TempDir,
     awake: Arc<std::sync::atomic::AtomicBool>,
+    reloading: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl RestoredLaunch {
@@ -761,12 +763,15 @@ impl RestoredLaunch {
         use std::sync::atomic::{AtomicBool, Ordering};
         let engine = Arc::new(MockBrowserEngine::started());
         let awake = Arc::new(AtomicBool::new(false));
-        let ready = Arc::clone(&awake);
+        let reloading = Arc::new(AtomicBool::new(false));
+        let (ready, reloads) = (Arc::clone(&awake), Arc::clone(&reloading));
         engine.set_evaluator(move |_, code| {
             if !code.contains("chrome-extension://") {
                 return Ok(None);
             }
-            if !ready.load(Ordering::SeqCst) {
+            if !ready.load(Ordering::SeqCst)
+                || (code.contains("listsSettled") && reloads.load(Ordering::SeqCst))
+            {
                 return Ok(Some(json!({"error": "uBlock Origin: no reply"})));
             }
             if code.contains("fetch('/assets/assets.json')") {
@@ -793,22 +798,34 @@ impl RestoredLaunch {
             app,
             _extension: extension,
             awake,
+            reloading,
         }
     }
 
     fn restored_request(&self) -> ardia_engine::mock::navigation::MockRequest {
+        self.request_for(RESTORED)
+    }
+
+    fn request_for(&self, url: &str) -> ardia_engine::mock::navigation::MockRequest {
         pump_until(&self.app, |app| {
             app.poll_parked();
             self.engine
                 .requests()
                 .iter()
-                .any(|request| request.url == RESTORED)
+                .any(|request| request.url == url)
         });
         self.engine
             .requests()
             .into_iter()
-            .find(|request| request.url == RESTORED)
-            .expect("the restored page asked for its address")
+            .find(|request| request.url == url)
+            .expect("the page asked for its address")
+    }
+
+    fn evaluated(&self, marker: &str) -> bool {
+        self.engine
+            .calls()
+            .iter()
+            .any(|call| matches!(call, MockCall::Evaluate(_, code) if code.contains(marker)))
     }
 
     fn releases(
@@ -955,4 +972,71 @@ fn a_ublock_origin_that_never_answers_lets_the_restored_page_go_after_the_hold_l
         launch.releases(request.profile).as_slice(),
         [ardia_engine::ProfileCommand::ReleaseNavigationHold { .. }]
     ));
+}
+
+#[test]
+fn the_default_profile_opened_while_its_ublock_origin_warms_for_a_secondary_one_waits_too() {
+    use ardia_state::actions::Action;
+    use ardia_state::windows::WindowKind;
+    let (store, work) = store_restoring_in("blocker-default-later", true);
+    let home = ardia_state::ProfileId::from(store.snapshot().settings.default_profile_id.clone());
+    let launch = RestoredLaunch::start(store, None);
+    let restored = launch.restored_request();
+    assert_eq!(launch.app.engine_profile(&work), Some(restored.profile));
+    pump_until(&launch.app, |app| {
+        app.poll_parked();
+        launch.evaluated("Promise.resolve().then(() => (null))")
+    });
+    launch
+        .app
+        .dispatch_action(Action::OpenWindow {
+            kind: WindowKind::Main,
+            profile: Some(home.clone()),
+            url: Some(OPENED_LATER.into()),
+            frame: None,
+        })
+        .expect("the default profile's window");
+    let opened = launch.request_for(OPENED_LATER);
+    assert_eq!(launch.app.engine_profile(&home), Some(opened.profile));
+    assert_ne!(opened.profile, restored.profile);
+    assert!(
+        opened.held,
+        "the default profile asked for {OPENED_LATER} while its uBlock Origin was still warming"
+    );
+    launch.still_held_while_asleep(opened.profile);
+    launch.wake_and_wait_for_ready(opened.profile);
+    pump_until(&launch.app, |app| {
+        app.poll_parked();
+        !launch.engine.holds_navigations(restored.profile)
+    });
+    assert_eq!(
+        launch.releases(restored.profile),
+        vec![ardia_engine::ProfileCommand::ReleaseNavigationHoldReady]
+    );
+}
+
+#[test]
+fn a_secondary_profile_waits_for_the_lists_it_copied_to_finish_reloading() {
+    use std::sync::atomic::Ordering;
+    let (store, work) = store_restoring_in("blocker-reloading", true);
+    let launch = RestoredLaunch::start(store, None);
+    launch.reloading.store(true, Ordering::SeqCst);
+    let restored = launch.restored_request();
+    assert_eq!(launch.app.engine_profile(&work), Some(restored.profile));
+    assert!(restored.held);
+    launch.awake.store(true, Ordering::SeqCst);
+    pump_until(&launch.app, |app| {
+        app.poll_parked();
+        launch.evaluated("const want = ") && launch.evaluated("listsSettled")
+    });
+    launch.still_held_while_asleep(restored.profile);
+    launch.reloading.store(false, Ordering::SeqCst);
+    pump_until(&launch.app, |app| {
+        app.poll_parked();
+        !launch.engine.holds_navigations(restored.profile)
+    });
+    assert_eq!(
+        launch.releases(restored.profile),
+        vec![ardia_engine::ProfileCommand::ReleaseNavigationHoldReady]
+    );
 }

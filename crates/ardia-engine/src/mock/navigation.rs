@@ -43,7 +43,8 @@ impl MockState {
             ProfileCommand::HoldNavigationsUntilRulesetsOf { .. } => {
                 self.navigations.holds.insert(profile);
             }
-            ProfileCommand::ReleaseNavigationHold { .. }
+            ProfileCommand::Release
+            | ProfileCommand::ReleaseNavigationHold { .. }
             | ProfileCommand::ReleaseNavigationHoldReady => {
                 self.navigations.holds.remove(&profile);
             }
@@ -112,5 +113,48 @@ impl MockBrowserEngine {
             can_go_forward,
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::executor::block_on;
+
+    use super::MockBrowserEngine;
+    use crate::BrowserEngine;
+    use crate::commands::ProfileCommand;
+
+    fn hold() -> ProfileCommand {
+        ProfileCommand::HoldNavigationsUntilRulesetsOf {
+            extension_id: "blocker".into(),
+        }
+    }
+
+    #[test]
+    fn a_profile_reopened_after_a_release_or_an_idle_unload_starts_without_a_hold() {
+        let engine = MockBrowserEngine::started();
+        let profile = block_on(engine.load_profile("Profile 1")).unwrap();
+        engine.profile_command(profile, hold()).unwrap();
+        engine
+            .profile_command(
+                profile,
+                ProfileCommand::SetFlag {
+                    flag: crate::types::ProfileFlag::PreloadPages,
+                    on: true,
+                },
+            )
+            .unwrap();
+        assert!(engine.holds_navigations(profile));
+        engine
+            .profile_command(profile, ProfileCommand::Release)
+            .unwrap();
+        let reopened = block_on(engine.load_profile("Profile 1")).unwrap();
+        assert_eq!(reopened, profile);
+        assert!(!engine.holds_navigations(reopened));
+
+        engine.profile_command(reopened, hold()).unwrap();
+        assert_eq!(engine.unload_idle_profile(reopened).unwrap(), "released");
+        let again = block_on(engine.load_profile("Profile 1")).unwrap();
+        assert!(!engine.holds_navigations(again));
     }
 }

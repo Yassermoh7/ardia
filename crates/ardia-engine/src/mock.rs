@@ -1488,6 +1488,7 @@ impl BrowserEngine for MockBrowserEngine {
             .get_mut(&profile)
             .expect("checked above")
             .released = true;
+        state.note_hold(profile, &ProfileCommand::Release);
         Ok("released".into())
     }
 
