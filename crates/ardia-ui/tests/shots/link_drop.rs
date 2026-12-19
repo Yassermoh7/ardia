@@ -240,6 +240,11 @@ pub(super) fn film_files_dropped_on_chrome() {
     for look in ["light", "dark"] {
         for target_name in ["sidebar", "split"] {
             let (mut shot, _) = link_drop_stage(look, TabLayout::Sidebar);
+            let page = bounds_of(&mut shot, "page");
+            let from = Point {
+                x: page.origin.x + page.size.width * 0.3,
+                y: page.origin.y + page.size.height * 0.2,
+            };
             if target_name == "split" {
                 let window = shot.window.clone();
                 shot.act(Action::OpenSplitPane {
@@ -251,11 +256,6 @@ pub(super) fn film_files_dropped_on_chrome() {
             let target = match target_name {
                 "split" => bounds_of(&mut shot, "split-empty").center(),
                 _ => bounds_of(&mut shot, "sidebar-empty").center(),
-            };
-            let page = bounds_of(&mut shot, "page");
-            let from = Point {
-                x: page.origin.x + page.size.width * 0.3,
-                y: page.origin.y + page.size.height * 0.2,
             };
             let name = format!("file-drop-{target_name}-{look}");
             let mut frame = 0;
