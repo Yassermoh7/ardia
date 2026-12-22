@@ -17,7 +17,6 @@ fn compact(shot: &mut Shot, pane: &TabId) -> String {
     format!("compact-split:{}", split.as_str())
 }
 
-/// A split of three Top Apps folded into one tile, light and dark.
 pub(super) fn shoot_compact_split_top_apps() {
     for appearance in ["light", "dark"] {
         let Stage {
@@ -37,8 +36,6 @@ pub(super) fn shoot_compact_split_top_apps() {
     }
 }
 
-/// A compacted split dragged from Top Apps into the tab list: every pane
-/// goes along and stays split.
 pub(super) fn film_a_compact_split_dragged_out() {
     let Stage {
         mut shot,

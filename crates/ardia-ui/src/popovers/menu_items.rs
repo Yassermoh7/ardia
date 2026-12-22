@@ -1,3 +1,4 @@
+mod compact_split;
 mod profiles;
 
 use std::sync::Arc;
@@ -323,8 +324,8 @@ pub const TAB_SYMBOLS: &[(&str, &str)] = &[
     ("copyMd", "link"),
     ("duplicate", "plus.square.on.square"),
     ("unsplit", "rectangle.split.2x1.slash"),
-    ("compactSplit", "rectangle.compress.vertical"),
-    ("expandSplit", "rectangle.expand.vertical"),
+    ("compactSplit", "rectangle.stack"),
+    ("expandSplit", "arrow.up.left.and.arrow.down.right"),
     ("split", "rectangle.split.2x1"),
     ("backToPin", "arrow.uturn.backward"),
     ("unpinMember", "pin.slash"),
@@ -561,22 +562,7 @@ fn pin_items(state: &BrowserState, tab: &Tab, f: &Facts) -> Vec<MenuEntry> {
 fn split_items(state: &BrowserState, tab: &Tab, f: &Facts) -> Vec<MenuEntry> {
     if let Some(split) = f.split.as_ref().and_then(|id| state.splits.get(id)) {
         let mut items = Vec::new();
-        if f.tile && all_panes_are_loose_tiles(state, split) {
-            let (key, label, icon) = if split.compact {
-                ("expandSplit", "Expand Split View", Icon::Expand)
-            } else {
-                ("compactSplit", "Compact Split View", Icon::RectangleStack)
-            };
-            items.push(
-                MenuItem::new(key, label)
-                    .icon(icon)
-                    .msg(store(Action::SetSplitCompact {
-                        split: split.id.clone(),
-                        compact: !split.compact,
-                    }))
-                    .entry(),
-            );
-        }
+        items.extend(compact_split::entry(state, split).filter(|_| f.tile));
         items.push(
             MenuItem::new("unsplit", "Remove from Split View")
                 .icon(Icon::Split)
@@ -605,17 +591,6 @@ fn split_items(state: &BrowserState, tab: &Tab, f: &Facts) -> Vec<MenuEntry> {
         item = item.msg(Msg::command("openSplitPane"));
     }
     vec![item.entry()]
-}
-
-/// Whether every pane of `split` is a Top App outside a folder, so the split
-/// can fold into one tile.
-fn all_panes_are_loose_tiles(state: &BrowserState, split: &ardia_state::splits::SplitView) -> bool {
-    split.tab_ids().iter().all(|id| {
-        state.tab(id.as_str()).is_some_and(|tab| {
-            tab.pin.as_ref().is_some_and(TabPin::is_tile)
-                && tab.pin.as_ref().and_then(TabPin::folder).is_none()
-        })
-    })
 }
 
 fn bookmark_folder_items(

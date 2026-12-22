@@ -1,8 +1,3 @@
-//! A compacted split of Top Apps: one tile that shows every pane's logo.
-//!
-//! The logos sit in equal columns split by faint hairlines, echoing the split
-//! itself, so a compact split reads differently from a folder's mosaic.
-
 use std::sync::Arc;
 
 use ardia_state::TabId;
@@ -24,18 +19,11 @@ use crate::sidebar::tab_row::row_id;
 use crate::sidebar::{folders, member_icon, row_look};
 use crate::window::chrome::Chrome;
 
-/// The largest a logo gets, the same as a lone Top App's.
 const MAX_SIDE: f32 = 16.0;
-/// The smallest a logo gets before a third column would crowd it.
 const MIN_SIDE: f32 = 10.0;
-/// Room kept between the tile's edge and its outer logos.
-const INSET: f32 = 3.0;
-/// How much of a column a logo fills, leaving breathing room around it.
+const INSET: f32 = row_look::SPACE_XS;
 const FILL: f32 = 0.78;
 
-/// The rows of logos, by how many each holds, and each logo's side. Two
-/// panes share one row; a third sits centred under them, and a fourth (two
-/// stacked slots) completes a two by two square.
 pub fn compact_layout(count: usize, width: f32) -> (Vec<usize>, f32) {
     let rows = match count {
         0 => vec![],
@@ -76,7 +64,7 @@ pub(crate) fn compact_split_tile(
     let hover_window = key.clone();
     let lead = members.first().map(|tab| tab.id.clone());
     let selector = format!("compact-split:{}", split.id.as_str());
-    let hairline = c.p.text_secondary.opacity(0.28);
+    let hairline = c.p.divider;
     let (rows, side) = compact_layout(members.len(), width);
     let mut rest = members.iter();
     let rows: Vec<AnyElement> = rows

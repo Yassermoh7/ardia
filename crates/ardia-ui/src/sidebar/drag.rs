@@ -94,6 +94,7 @@ mod edge_glow;
 mod ghost_face;
 mod pane_order;
 mod row_spots;
+mod split_tiles;
 #[cfg(test)]
 mod table_reuse_tests;
 mod window_tables;
@@ -103,12 +104,9 @@ use drop_hooks::{drop_event, in_a_group};
 pub use edge_glow::{EDGE_GLOW_FADE, EDGE_GLOW_FILL, edge_fade, edge_glow};
 pub use ghost_face::{GhostArt, GhostFace, GhostRest, ghost_face, ghost_faces, ghost_fill};
 use row_spots::visible_group;
+pub use split_tiles::{begin_leaving_split, begin_tiles, drags_split};
 
 pub type FoldedHeads = Rc<HashMap<TabId, FoldedHead>>;
-
-pub fn drags_split(s: &ActiveDrag) -> bool {
-    split_row_id(&s.tab).is_some()
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SplitRow {
@@ -482,8 +480,6 @@ pub struct ActiveDrag {
     seam_row: Option<TabId>,
     pub tile_target: Option<f32>,
     pin_gap: Option<drag_motion::Slide>,
-    /// A Top App pulled out of a split it shares with other tiles: wherever
-    /// it lands, it lands on its own.
     pub leaves_split: bool,
 }
 
@@ -578,18 +574,6 @@ pub fn begin_folder(window: &str, folder: &str, members: Vec<TabId>) {
             members: Rc::new(members),
         };
     });
-}
-
-/// Moves `members` together with the tile being dragged, as a compacted split
-/// does: they leave and land as one.
-pub fn begin_tiles(window: &str, members: Vec<TabId>) {
-    with_drag(window, |s| s.moving = Rc::new(members));
-}
-
-/// Marks the dragged tile as a pane of an expanded split: a drop anywhere
-/// but onto another split takes it out of its split.
-pub fn begin_leaving_split(window: &str) {
-    with_drag(window, |s| s.leaves_split = true);
 }
 
 pub fn dragged_folder(window: &str) -> Option<String> {
@@ -2788,44 +2772,13 @@ impl DropContext {
             return self.pane_messages(tab, pane, state);
         }
         let mut out = self.placed_messages(tab, state);
-        if leaves_split(state) && !out.is_empty() {
-            out.insert(0, Msg::Store(Action::RemoveFromSplit { tab: tab.clone() }));
-        }
-        if let Some(regroup) = self.tiles_regrouped(state, &out) {
-            out.push(Msg::Store(regroup));
-        }
+        self.keep_splits_whole(tab, state, &mut out);
         if !matches!(out.as_slice(), [Msg::Store(Action::DropPinnedRows { .. })])
             && let Some(block) = self.split_block(tab, state)
         {
             out.push(Msg::Store(block));
         }
         out
-    }
-
-    /// Tiles carried out of Top Apps together, as a compacted split's panes
-    /// are, unpin one by one; a split tidies its panes as each one leaves, so
-    /// once all have left they are put back side by side at the drop.
-    fn tiles_regrouped(&self, state: &ActiveDrag, out: &[Msg]) -> Option<Action> {
-        if state.kind != DragKind::Tile || state.moving.len() < 2 {
-            return None;
-        }
-        let mut before = None;
-        for msg in out {
-            match msg {
-                Msg::DropTab {
-                    tab,
-                    before: at,
-                    pin: Some(false),
-                    ..
-                } if state.moving.contains(tab) => before = Some(at.clone()),
-                _ => return None,
-            }
-        }
-        Some(Action::MoveTabs {
-            tabs: state.moving.to_vec(),
-            window: ardia_state::WindowId::from(self.window.as_str()),
-            before: before?,
-        })
     }
 
     fn split_block(&self, tab: &TabId, state: &ActiveDrag) -> Option<Action> {
@@ -3068,14 +3021,7 @@ impl DropContext {
         let after = matches!(spot, DropSpot::AfterRow(_));
         match spot {
             DropSpot::Tile(index) | DropSpot::Folder(_, index) if split_row_id(tab).is_some() => {
-                let cells: Vec<&TabId> =
-                    self.tiles.iter().filter(|t| !moving.contains(t)).collect();
-                vec![Msg::Store(Action::DropTabsInProfile {
-                    tabs: moving,
-                    profile: self.profile.clone(),
-                    before: cells.get(index).map(|t| (*t).clone()),
-                    lane: ardia_state::actions::ProfileLane::Tile,
-                })]
+                self.split_onto_tiles(moving, index)
             }
             DropSpot::Folder(head, _) => vec![Msg::Store(Action::AddToTileFolder {
                 tabs: moving,
@@ -4904,22 +4850,6 @@ pub fn row_ghost_width(c: &Chrome) -> f32 {
 
 pub fn order(c: &Chrome) -> Rc<Vec<TabId>> {
     DropContext::new(c).order
-}
-
-fn leaves_split(state: &ActiveDrag) -> bool {
-    state.leaves_split
-        && state.moving.len() < 2
-        && matches!(
-            state.aim.spot,
-            Some(
-                DropSpot::BeforeRow(_)
-                    | DropSpot::AfterRow(_)
-                    | DropSpot::RowsEnd
-                    | DropSpot::PinnedEnd
-                    | DropSpot::Tile(_)
-                    | DropSpot::Folder(..)
-            )
-        )
 }
 
 #[cfg(test)]

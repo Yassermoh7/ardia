@@ -1,4 +1,6 @@
+mod compact_split;
 mod mosaic;
+use compact_split::CompactSplits;
 pub use mosaic::folder_mosaic;
 pub(crate) use mosaic::mosaic;
 pub(super) use mosaic::mosaic_cell;
@@ -62,8 +64,6 @@ pub enum TileCell {
         folder: TileFolder,
         members: FolderMembers,
     },
-    /// A compacted split whose panes are all Top Apps, shown as one tile.
-    /// `members` follow the split's pane order.
     Split {
         split: Arc<SplitView>,
         members: FolderMembers,
@@ -98,7 +98,13 @@ impl TileCell {
         }
     }
 
-    /// The tabs the cell holds, in the order it shows them.
+    pub fn is_dragged(&self, tile: Option<&TabId>, dragged_folder: Option<&str>) -> bool {
+        match self {
+            TileCell::Folder { folder, .. } => dragged_folder == Some(folder.id.as_str()),
+            _ => tile.is_some_and(|id| self.tabs().iter().any(|tab| &tab.id == id)),
+        }
+    }
+
     pub fn tabs(&self) -> &[Arc<Tab>] {
         match self {
             TileCell::Tab(tab) => std::slice::from_ref(tab),
@@ -128,33 +134,13 @@ pub fn plural_tabs(count: usize) -> String {
     }
 }
 
-/// The split `tab` belongs to when that split is compacted and every one of
-/// its panes is a Top App outside any folder, so it can show as one tile.
-pub fn compact_split(
-    state: &BrowserState,
-    tiles: &[Arc<Tab>],
-    tab: &Tab,
-) -> Option<Arc<SplitView>> {
-    let split = state
-        .split_of(tab.id.as_str())
-        .filter(|split| split.compact)?;
-    split
-        .tab_ids()
-        .iter()
-        .all(|id| {
-            tiles
-                .iter()
-                .any(|tile| &tile.id == id && tile.pin.as_ref().and_then(TabPin::folder).is_none())
-        })
-        .then(|| Arc::clone(split))
-}
-
 pub fn tile_cells(state: &BrowserState, tiles: &[Arc<Tab>]) -> Vec<TileCell> {
     let mut out: Vec<TileCell> = Vec::new();
     let mut at: HashMap<String, usize> = HashMap::new();
+    let compact = CompactSplits::of(state, tiles);
     for tab in tiles {
         match tab.pin.as_ref().and_then(TabPin::folder) {
-            None => match compact_split(state, tiles, tab) {
+            None => match compact.showing(tab) {
                 None => out.push(TileCell::Tab(Arc::clone(tab))),
                 Some(split) => {
                     let key = format!("split:{}", split.id.as_str());
@@ -162,14 +148,9 @@ pub fn tile_cells(state: &BrowserState, tiles: &[Arc<Tab>]) -> Vec<TileCell> {
                         continue;
                     }
                     at.insert(key, out.len());
-                    let members = split
-                        .tab_ids()
-                        .iter()
-                        .filter_map(|id| tiles.iter().find(|tile| &tile.id == id).cloned())
-                        .collect();
                     out.push(TileCell::Split {
-                        split,
-                        members: std::rc::Rc::new(members),
+                        split: Arc::clone(split),
+                        members: std::rc::Rc::new(compact.members(split)),
                     });
                 }
             },
@@ -194,13 +175,14 @@ pub fn tile_cells(state: &BrowserState, tiles: &[Arc<Tab>]) -> Vec<TileCell> {
 
 pub fn cell_count(state: &BrowserState, tiles: &[Arc<Tab>]) -> usize {
     let mut folders: HashSet<&str> = HashSet::new();
-    let mut splits: HashSet<ardia_state::SplitId> = HashSet::new();
+    let mut splits: HashSet<&str> = HashSet::new();
+    let compact = CompactSplits::of(state, tiles);
     tiles
         .iter()
         .filter(|tab| match tab.pin.as_ref().and_then(TabPin::folder) {
-            None => {
-                compact_split(state, tiles, tab).is_none_or(|split| splits.insert(split.id.clone()))
-            }
+            None => compact
+                .showing(tab)
+                .is_none_or(|split| splits.insert(split.id.as_str())),
             Some(folder) => folders.insert(folder.id.as_str()),
         })
         .count()

@@ -24,10 +24,6 @@ pub const SPLIT_DIVIDER_SHARE: f32 = 0.5;
 
 pub use crate::primitives::controls::SplitSeat;
 
-/// The stretches of neighbouring tiles in one split that draw as one card. A
-/// split that wraps onto the next row draws one card on each row, a lone tile
-/// included, so every part of it lights up together when the split is shown.
-/// Split tiles that other tiles keep apart stay plain tiles.
 pub fn split_runs<T: PartialEq>(splits: &[Option<T>], columns: usize) -> Vec<Range<usize>> {
     let columns = columns.max(1);
     let same = |index: usize, split: &T| splits.get(index).and_then(Option::as_ref) == Some(split);
@@ -118,7 +114,6 @@ pub fn split_frame(
     let setting = c.state.settings.shown_selected_top_app();
     let bare = split_bare(c, members);
     let backed = card_backed(quiet, open, bare);
-    // The card wears the halo of the pane on screen, as a lone tile wears its own.
     let theme = c.active.filter(|_| open).map_or(IconTheme::Default, |tab| {
         crate::sidebar::pinned_grid::icon_theme(c, tab)
     });

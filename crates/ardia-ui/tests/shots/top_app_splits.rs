@@ -1,6 +1,5 @@
 use super::*;
 
-/// Top Apps with solid, coloured logos, so a halo shows whose colour it wears.
 pub(super) const APPS: [(&str, &str, [u8; 3]); 5] = [
     ("https://mail.example/", "Mail", [234, 67, 53]),
     ("https://docs.example/", "Docs", [66, 133, 244]),
@@ -53,8 +52,6 @@ fn page(host: &MockUiHost, window: &WindowId, url: &str, title: &str) -> TabId {
     tab
 }
 
-/// Five coloured Top Apps and two list tabs; Chat, Music and Notes share a
-/// split, so it wraps onto the grid's second row.
 pub(super) fn stage(appearance: &str) -> Stage {
     stage_with(appearance, &[0, 1, 2, 3, 4], 2..APPS.len())
 }
@@ -63,7 +60,6 @@ fn stage_on_one_row(appearance: &str) -> Stage {
     stage_with(appearance, &[2, 3, 4, 0, 1], 2..APPS.len())
 }
 
-/// The same pages with `pinned` as Top Apps and `split` sharing a split.
 fn stage_with(appearance: &str, pinned: &[usize], split: std::ops::Range<usize>) -> Stage {
     let mut apps = Vec::new();
     let mut loose = Vec::new();
@@ -118,7 +114,6 @@ fn stage_with(appearance: &str, pinned: &[usize], split: std::ops::Range<usize>)
     Stage { shot, apps, loose }
 }
 
-/// The sidebar's width, so shots and films show only the sidebar.
 pub(super) fn sidebar_width(shot: &mut Shot) -> u32 {
     let sidebar = bounds_of(shot, "sidebar");
     f32::from(sidebar.origin.x + sidebar.size.width).ceil() as u32 + 8
@@ -126,8 +121,6 @@ pub(super) fn sidebar_width(shot: &mut Shot) -> u32 {
 
 pub(super) const SIDEBAR_SHOT_HEIGHT: u32 = 330;
 
-/// Films show the whole window, so the page's split panes show what a drop
-/// did to the split.
 pub(super) const WHOLE: u32 = u32::MAX;
 
 pub(super) fn save_sidebar(shot: &mut Shot, name: &str) {
@@ -142,7 +135,6 @@ pub(super) fn save_sidebar(shot: &mut Shot, name: &str) {
     eprintln!("wrote {}", path.display());
 }
 
-/// The halo on an expanded split of Top Apps, focus on each pane in turn.
 pub(super) fn shoot_split_top_app_halo() {
     for appearance in ["light", "dark"] {
         for (staged, layout) in [
@@ -169,7 +161,6 @@ pub(super) fn shoot_split_top_app_halo() {
     }
 }
 
-/// One tile of an expanded split dragged from Top Apps into the tab list.
 pub(super) fn film_a_split_top_app_dragged_out() {
     let Stage {
         mut shot,
@@ -190,7 +181,6 @@ pub(super) fn film_a_split_top_app_dragged_out() {
     drive(&mut shot, "split-top-app-drag-out", steps, WHOLE, WHOLE);
 }
 
-/// A split row in the tab list dragged onto Top Apps.
 pub(super) fn film_a_split_row_dragged_onto_top_apps() {
     let Stage { mut shot, apps, .. } = stage_with("light", &[0, 1], 2..4);
     shot.act(Action::ActivateTab {
@@ -231,8 +221,6 @@ fn hold(shot: &mut Shot, name: &str, n: &mut usize, frames: usize) {
 
 const MENU_FILM_WIDTH: u32 = 620;
 
-/// Picks `item` from the menu `at` opens, or shows the menu and dismisses it
-/// when the menu has no such item.
 fn pick(shot: &mut Shot, name: &str, n: &mut usize, at: gpui::Point<gpui::Pixels>, item: &str) {
     shot.pointer(at);
     hold(shot, name, n, 12);
@@ -253,8 +241,6 @@ fn pick(shot: &mut Shot, name: &str, n: &mut usize, at: gpui::Point<gpui::Pixels
     hold(shot, name, n, 36);
 }
 
-/// A split of Top Apps compacted from a pane's context menu, then expanded
-/// from the compact tile's menu.
 pub(super) fn film_a_split_top_app_compacted_from_its_menu() {
     let name = "split-top-app-compact-menu";
     let Stage { mut shot, apps, .. } = stage("light");

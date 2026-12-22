@@ -1290,28 +1290,10 @@ pub fn pinned_grid(
             s.aim.spot.is_some() || s.aim.into.is_some(),
         )
     });
-    let dragged_tile = tile.as_ref();
     let all = folders::tile_cells(c.state, tiles);
-    let carries = |cell: &TileCell, id: &TabId| match cell {
-        TileCell::Tab(tab) => &tab.id == id,
-        TileCell::Split { members, .. } => members.iter().any(|tab| &tab.id == id),
-        TileCell::Folder { .. } => false,
-    };
-    let home = dragged_tile.and_then(|id| all.iter().position(|cell| carries(cell, id)));
-    let home = home.or_else(|| {
-        dragged_folder.as_ref().and_then(|id| {
-            all.iter().position(
-                |cell| matches!(cell, TileCell::Folder { folder, .. } if &folder.id == id),
-            )
-        })
-    });
-    let cells: Vec<&TileCell> = all
-        .iter()
-        .filter(|cell| !dragged_tile.is_some_and(|id| carries(cell, id)))
-        .filter(|cell| {
-            !matches!(cell, TileCell::Folder { folder, .. } if Some(&folder.id) == dragged_folder.as_ref())
-        })
-        .collect();
+    let dragged = |cell: &TileCell| cell.is_dragged(tile.as_ref(), dragged_folder.as_deref());
+    let home = all.iter().position(dragged);
+    let cells: Vec<&TileCell> = all.iter().filter(|cell| !dragged(cell)).collect();
     let scale = DeviceScale::of(c);
     let rows_of = |n: usize| n.div_ceil(fitted_grid(n, inner_width, balanced, scale).columns);
     let resting_gap = home
@@ -1421,19 +1403,9 @@ pub fn pinned_grid(
                     || ring.is_some()
                     || crate::sidebar::tab_badge_motion::tab_in_motion(window, &tab.id),
             ),
-            TileCell::Split { members, .. } => (
-                crate::window::parts::tab_deps(members.iter())
-                    ^ members.iter().enumerate().fold(0u64, |acc, (i, t)| {
-                        acc ^ tab_status(t).rotate_left((i * 5) as u32)
-                    }),
-                crate::sidebar::tab_row::list_in_motion(c)
-                    || ring.is_some()
-                    || members
-                        .iter()
-                        .any(|t| crate::sidebar::tab_badge_motion::tab_in_motion(window, &t.id)),
-            ),
-            TileCell::Folder { folder, members } => {
-                let open_bit = u64::from(folders::folder_open(&c.window.id, &folder.id));
+            TileCell::Folder { members, .. } | TileCell::Split { members, .. } => {
+                let open_bit = u64::from(matches!(cell, TileCell::Folder { folder, .. }
+                    if folders::folder_open(&c.window.id, &folder.id)));
                 let status_bits = members.iter().enumerate().fold(0u64, |acc, (i, t)| {
                     acc ^ tab_status(t).rotate_left((i * 5) as u32)
                 });
