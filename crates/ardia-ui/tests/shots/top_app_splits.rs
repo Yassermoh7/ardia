@@ -56,15 +56,15 @@ fn page(host: &MockUiHost, window: &WindowId, url: &str, title: &str) -> TabId {
 /// Five coloured Top Apps and two list tabs; Chat, Music and Notes share a
 /// split, so it wraps onto the grid's second row.
 pub(super) fn stage(appearance: &str) -> Stage {
-    stage_with(appearance, 0..APPS.len(), 2..APPS.len())
+    stage_with(appearance, &[0, 1, 2, 3, 4], 2..APPS.len())
+}
+
+fn stage_on_one_row(appearance: &str) -> Stage {
+    stage_with(appearance, &[2, 3, 4, 0, 1], 2..APPS.len())
 }
 
 /// The same pages with `pinned` as Top Apps and `split` sharing a split.
-fn stage_with(
-    appearance: &str,
-    pinned: std::ops::Range<usize>,
-    split: std::ops::Range<usize>,
-) -> Stage {
+fn stage_with(appearance: &str, pinned: &[usize], split: std::ops::Range<usize>) -> Stage {
     let mut apps = Vec::new();
     let mut loose = Vec::new();
     let mut shot = Shot::open(|host, window| {
@@ -105,7 +105,7 @@ fn stage_with(
             loose.push(page(host, window, &url, title));
         }
     });
-    for tab in &apps[pinned] {
+    for tab in pinned.iter().map(|&index| &apps[index]) {
         shot.act(Action::SetPin {
             tab: tab.clone(),
             pin: Some(ardia_state::model::TabPin::TILE),
@@ -145,21 +145,26 @@ pub(super) fn save_sidebar(shot: &mut Shot, name: &str) {
 /// The halo on an expanded split of Top Apps, focus on each pane in turn.
 pub(super) fn shoot_split_top_app_halo() {
     for appearance in ["light", "dark"] {
-        let Stage {
-            mut shot,
-            apps,
-            loose,
-        } = stage(appearance);
-        for (focus, label) in [
-            (&apps[2], "chat-focused"),
-            (&apps[4], "notes-focused"),
-            (&loose[0], "other-page"),
+        for (staged, layout) in [
+            (stage(appearance), ""),
+            (stage_on_one_row(appearance), "one-row-"),
         ] {
-            shot.act(Action::ActivateTab { tab: focus.clone() });
-            save_sidebar(
-                &mut shot,
-                &format!("split-top-app-halo-{appearance}-{label}"),
-            );
+            let Stage {
+                mut shot,
+                apps,
+                loose,
+            } = staged;
+            for (focus, label) in [
+                (&apps[2], "chat-focused"),
+                (&apps[4], "notes-focused"),
+                (&loose[0], "other-page"),
+            ] {
+                shot.act(Action::ActivateTab { tab: focus.clone() });
+                save_sidebar(
+                    &mut shot,
+                    &format!("split-top-app-halo-{layout}{appearance}-{label}"),
+                );
+            }
         }
     }
 }
@@ -187,7 +192,7 @@ pub(super) fn film_a_split_top_app_dragged_out() {
 
 /// A split row in the tab list dragged onto Top Apps.
 pub(super) fn film_a_split_row_dragged_onto_top_apps() {
-    let Stage { mut shot, apps, .. } = stage_with("light", 0..2, 2..4);
+    let Stage { mut shot, apps, .. } = stage_with("light", &[0, 1], 2..4);
     shot.act(Action::ActivateTab {
         tab: apps[2].clone(),
     });
